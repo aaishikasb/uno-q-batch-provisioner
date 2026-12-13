@@ -1,38 +1,59 @@
 # UNO Q Event Batch Provisioner
 
-Name Arduino UNO Q boards, configure Wi-Fi and a shared password, and update Arduino Linux over USB. The Mac downloads a cache once and reuses it across batches. Each board needs internet access for newer or missing packages and images.
+Use [Fresh batch of boards](#fresh-batch-of-boards) for first-time setup or [Boards already in rotation](#boards-already-in-rotation) to update Arduino Linux without renaming boards.
 
-## Run a batch
+Both workflows use a Mac with Python 3, Git, ADB, and USB data cables or a powered hub. Each board must boot Arduino Linux, appear in `adb devices`, and have internet access during the update.
 
-Use a Mac with Python 3, Git, and USB data cables or a powered hub. Boards must boot Arduino Linux, expose ADB, and have internet access during setup. Allow at least 5 GB free on the Mac for cache preparation.
+From the cloned repository, install ADB if needed and create `.env` if it doesn't already exist.
 
-1. From the cloned repository, install ADB and create the credentials file.
+```sh
+brew install android-platform-tools
+test -f .env || install -m 600 .env.example .env
+```
 
-   ```sh
-   brew install android-platform-tools
-   install -m 600 .env.example .env
-   ```
+Keep `.env` private. Both workflows source it as Bash and overwrite `/home/arduino/.env` on each target with the Mac's copy (mode `0600`).
 
-2. Edit `.env`. Set `UNOQ_WIFI_SSID`, `UNOQ_WIFI_PASSWORD`, and `UNOQ_DEFAULT_PASSWORD`. The scripts source this file as Bash and copy it to each target with mode 0600. Keep it private.
+## Fresh batch of boards
 
-3. Run the batch command with the number of boards.
+Use this workflow to assign names, configure Wi-Fi and a shared password, and update the software. Allow at least 5 GB free on the Mac for the cache, which the script downloads once and reuses across batches.
+
+1. Set `UNOQ_WIFI_SSID`, `UNOQ_WIFI_PASSWORD`, and `UNOQ_DEFAULT_PASSWORD` in `.env`.
+2. Disconnect unrelated ADB devices. Run the batch command with the number of boards. This example provisions five boards.
 
    ```sh
    ./uno-q.sh 5
    ```
 
-4. At the naming prompt, enter a pattern such as `SCL.UNOQxxx`. Plug in one board at a time, label it when its serial and name appear, and leave it connected. Keep unrelated ADB devices disconnected. The example assigns `SCL.UNOQ001` through `SCL.UNOQ005`. Provisioning starts automatically when the count is reached.
-
-5. Read the per-board results. After a successful update, reboot each board and check its hostname, Wi-Fi, running kernel, and the `arduino-app-cli` and `arduino-router` services. Allow a minute for Wi-Fi. Run the workshop app on the first board before provisioning the rest.
-
-## Repeat runs
+3. At the naming prompt, enter a pattern such as `SCL.UNOQxxx`. Plug in one board at a time, label it when its serial and name appear, and leave it connected. This example assigns `SCL.UNOQ001` through `SCL.UNOQ005`. Provisioning starts automatically when the count is reached.
+4. Follow the [post-update checks](#after-either-workflow). Test the workshop app on the first board before starting the next batch.
 
 | Task | Command |
 | --- | --- |
 | Download the cache before the event | `python3 unoq-cache.py --prepare` |
 | Number the next five boards 006–010 | Disconnect the previous batch, then run `UNOQ_NAME_START=6 ./uno-q.sh 5` with the same pattern |
-| Retry the enrolled batch | Reconnect its boards and run `./uno-q-update.sh` |
-| Update enrolled boards and keep their settings | `./uno-q-bulk-update.sh` |
+| Retry full provisioning | Reconnect the enrolled batch and run `./uno-q-update.sh` |
+
+## Boards already in rotation
+
+Use `./uno-q-bulk-update.sh` for software updates only. It skips enrollment and preserves each board's hostname, Wi-Fi, DNS, password, and App Lab settings.
+
+Make sure the boards are already online and `UNOQ_DEFAULT_PASSWORD` in `.env` matches their current shared password. If any target fails the password check, the whole batch stops before updates start.
+
+**For the full enrolled batch**, connect every board listed in `.unoq-devices.tsv`. The updater skips devices outside that registry.
+
+```sh
+./uno-q-bulk-update.sh
+```
+
+**For a subset or boards named elsewhere**, disconnect unrelated devices and check `adb devices` first. This command ignores the registry and targets **every connected ADB device**.
+
+```sh
+./uno-q-bulk-update.sh --all-connected
+```
+
+## After either workflow
+
+Read the per-board results. After a successful update, reboot each board and check its hostname, Wi-Fi, running kernel, and the `arduino-app-cli` and `arduino-router` services. Allow a minute for Wi-Fi to reconnect.
 
 A USB timeout can leave an update running on the board. Wait for package and image operations to finish before retrying or rebooting.
 
